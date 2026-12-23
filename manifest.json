@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "id": "modile",
+  "name": "Modile",
+  "version": "0.2.0",
+  "description": "Access one or more Moodle sites (courses, materials, assignments, quizzes, feedbacks, choices, and grades) from AI clients",
+  "author": {
+    "name": "kurosiko",
+    "url": "https://github.com/kurosiko"
+  },
+  "min_host_version": "0.1.0",
+  "runtime": {
+    "kind": "wasm-component",
+    "world": "yadori:plugin/plugin@0.1.0",
+    "entrypoint": "plugin.wasm"
+  },
+  "permissions": {
+    "network": [
+      {
+        "host": "moodle.example.edu",
+        "schemes": ["https"],
+        "ports": [443]
+      }
+    ],
+    "storage": {
+      "kind": "private",
+      "quota_mb": 10
+    },
+    "notifications": false
+  },
+  "secrets": [
+    {
+      "key": "moodle_token",
+      "label": "Site 1 (primary) Moodle Web Service Token",
+      "required": false
+    },
+    {
+      "key": "moodle_username",
+      "label": "Site 1 (primary) Moodle Username (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "moodle_password",
+      "label": "Site 1 (primary) Moodle Password (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "site_2_moodle_token",
+      "label": "Site 2 Moodle Web Service Token",
+      "required": false
+    },
+    {
+      "key": "site_2_moodle_username",
+      "label": "Site 2 Moodle Username (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "site_2_moodle_password",
+      "label": "Site 2 Moodle Password (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "site_3_moodle_token",
+      "label": "Site 3 Moodle Web Service Token",
+      "required": false
+    },
+    {
+      "key": "site_3_moodle_username",
+      "label": "Site 3 Moodle Username (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "site_3_moodle_password",
+      "label": "Site 3 Moodle Password (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "site_4_moodle_token",
+      "label": "Site 4 Moodle Web Service Token",
+      "required": false
+    },
+    {
+      "key": "site_4_moodle_username",
+      "label": "Site 4 Moodle Username (optional for login/token.php)",
+      "required": false
+    },
+    {
+      "key": "site_4_moodle_password",
+      "label": "Site 4 Moodle Password (optional for login/token.php)",
+      "required": false
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "default_site": {
+        "type": "string",
+        "title": "Default site alias or slot (e.g. primary, site_2, or custom alias)"
+      },
+      "site_label": {
+        "type": "string",
+        "title": "Primary site alias (optional, e.g. uni-2026)"
+      },
+      "base_url": {
+        "type": "string",
+        "format": "uri",
+        "title": "Primary Moodle URL (Site 1)"
+      },
+      "service": {
+        "type": "string",
+        "title": "Primary Web Service shortname (optional, default: moodle_mobile_app)"
+      },
+      "site_2": {
+        "type": "object",
+        "title": "Moodle Site 2",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "title": "Alias (optional, e.g. lab)"
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri",
+            "title": "Moodle URL"
+          },
+          "service": {
+            "type": "string",
+            "title": "Web Service shortname (optional, default: moodle_mobile_app)"
+          }
+        },
+        "required": ["base_url"]
+      },
+      "site_3": {
+        "type": "object",
+        "title": "Moodle Site 3",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "title": "Alias (optional)"
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri",
+            "title": "Moodle URL"
+          },
+          "service": {
+            "type": "string",
+            "title": "Web Service shortname (optional, default: moodle_mobile_app)"
+          }
+        },
+        "required": ["base_url"]
+      },
+      "site_4": {
+        "type": "object",
+        "title": "Moodle Site 4",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "title": "Alias (optional)"
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri",
+            "title": "Moodle URL"
+          },
+          "service": {
+            "type": "string",
+            "title": "Web Service shortname (optional, default: moodle_mobile_app)"
+          }
+        },
+        "required": ["base_url"]
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "list_sites",
+      "title": "List configured Moodle sites",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_site_info",
+      "title": "Get site info",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_courses",
+      "title": "List enrolled courses",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_timeline_courses",
+      "title": "List timeline courses",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_course_contents",
+      "title": "Get course contents",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_course_materials",
+      "title": "List course materials",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_assignments",
+      "title": "List assignments",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_assignment_status",
+      "title": "Get assignment submission status",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_grades",
+      "title": "Get course grades",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_quizzes",
+      "title": "List quizzes",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_quiz_access_info",
+      "title": "Get quiz access info",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_quiz_attempts",
+      "title": "List quiz attempts",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_quiz_attempt_review",
+      "title": "Get quiz attempt review",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_feedbacks",
+      "title": "List feedbacks",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_choices",
+      "title": "List choices",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_choice_options",
+      "title": "Get choice options",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "save_assignment_draft",
+      "title": "Save assignment draft",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "submit_assignment",
+      "title": "Submit assignment for grading",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "upload_assignment_file",
+      "title": "Upload assignment draft file",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "start_quiz_attempt",
+      "title": "Start quiz attempt",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "save_quiz_answers",
+      "title": "Save quiz answers",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "finish_quiz_attempt",
+      "title": "Finish quiz attempt",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "submit_choice",
+      "title": "Submit choice response",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "submit_feedback_page",
+      "title": "Submit feedback page",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    }
+  ],
+  "limits": {
+    "memory_mb": 64,
+    "timeout_ms": 30000,
+    "max_output_kb": 512
+  }
+}
