@@ -336,7 +336,7 @@ dependencies = [
 [[package]]
 name = "yadori-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/kurosiko/yadori.git?branch=develop#9fa182263e785f53df047be3762be60798fe3ad6"
+source = "git+https://github.com/kurosiko/yadori.git?tag=v0.1.0-beta.2#132fbcafa72fcee07719c77b038f4decf441a517"
 dependencies = [
  "wit-bindgen",
 ]
