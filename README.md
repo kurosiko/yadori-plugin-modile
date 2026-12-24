@@ -52,16 +52,15 @@
 
 1. `modile.yadori` を端末へ配置します（例: `adb push modile.yadori /sdcard/Download/modile.yadori`）。
 2. Yadori の **Plugins** → **Install / Update (.yadori)** から選択し、Network / Storage 権限と発行者指紋を確認して **Install** をタップします。
-3. **Plugins** → **Modile** の **Configuration** を設定します。
-   - **Site 1（`primary`）**: `Primary Moodle URL (Site 1)`（必要なら `Primary site alias` / `Primary Web Service shortname`）
-   - **Site 2〜4（任意）**: `Moodle Site 2` / `3` / `4` セクションの `base_url`（必要なら `alias` / `service`）
-   - **既定サイト（任意）**: `Default site alias or slot`
-   - ※ `service` 短縮名欄は通常空欄のまま（`moodle_mobile_app` が使われます）。URL は入れないでください。
-4. **Secrets** に、利用する各スロットの認証情報だけを入力します。
-   - Site 1: `moodle_token` / `moodle_username` / `moodle_password`
-   - Site 2: `site_2_moodle_token` / `site_2_moodle_username` / `site_2_moodle_password`
-   - Site 3: `site_3_moodle_token` / `site_3_moodle_username` / `site_3_moodle_password`
-   - Site 4: `site_4_moodle_token` / `site_4_moodle_username` / `site_4_moodle_password`
+3. **Plugins → Modile → Moodle サイト** で **サイトを追加** をタップします。Moodle のトップページの HTTPS URL を入力し、必要なら「大学」「研究室」など重複しない呼び名を付けます。
+4. **トークン** または **ユーザー名とパスワード** を入力して **保存** します。トークンが切れたときに自動で再取得するには **両方** を選びます。サービス短縮名は **詳細設定** にあり、通常は空欄で使えます。
+5. 2 件目以降も **サイトを追加** から登録します。普段使うサイトを変更するには、そのサイトを開き **既定のサイトにする** を選択して保存します。
+
+**認証情報あり** は端末に情報が保存されていることを表します。接続は `get_site_info` で確認してください。編集時に空欄にした認証情報は維持されます。**詳細設定 → サイトを外す** でも認証情報は端末に残るため、同じ枠に別の URL を登録する場合は保存先と認証情報を確認してください。
+
+### 旧バージョンの Yadori で設定する場合
+
+**Configuration** にサイトごとの Moodle URL を入力し、**Secrets** で同じ番号のトークン、またはユーザー名とパスワードを登録します。**既定のサイト** は空欄なら先頭の設定済みサイトが使われます。別のサイトを使うには呼び名か `site_2` などの識別子を入力します。
 
 ## AI クライアントからの呼び出し例
 

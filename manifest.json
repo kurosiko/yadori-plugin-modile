@@ -3,7 +3,7 @@
   "id": "modile",
   "name": "Modile",
   "version": "0.2.0",
-  "description": "Access one or more Moodle sites (courses, materials, assignments, quizzes, feedbacks, choices, and grades) from AI clients",
+  "description": "Moodle の授業・教材・課題・成績を確認し、課題や小テストを提出できます。最大4サイトに対応。",
   "author": {
     "name": "kurosiko",
     "url": "https://github.com/kurosiko"
@@ -31,141 +31,154 @@
   "secrets": [
     {
       "key": "moodle_token",
-      "label": "Site 1 (primary) Moodle Web Service Token",
+      "label": "サイト 1 · トークン",
       "required": false
     },
     {
       "key": "moodle_username",
-      "label": "Site 1 (primary) Moodle Username (optional for login/token.php)",
+      "label": "サイト 1 · ユーザー名",
       "required": false
     },
     {
       "key": "moodle_password",
-      "label": "Site 1 (primary) Moodle Password (optional for login/token.php)",
+      "label": "サイト 1 · パスワード",
       "required": false
     },
     {
       "key": "site_2_moodle_token",
-      "label": "Site 2 Moodle Web Service Token",
+      "label": "サイト 2 · トークン",
       "required": false
     },
     {
       "key": "site_2_moodle_username",
-      "label": "Site 2 Moodle Username (optional for login/token.php)",
+      "label": "サイト 2 · ユーザー名",
       "required": false
     },
     {
       "key": "site_2_moodle_password",
-      "label": "Site 2 Moodle Password (optional for login/token.php)",
+      "label": "サイト 2 · パスワード",
       "required": false
     },
     {
       "key": "site_3_moodle_token",
-      "label": "Site 3 Moodle Web Service Token",
+      "label": "サイト 3 · トークン",
       "required": false
     },
     {
       "key": "site_3_moodle_username",
-      "label": "Site 3 Moodle Username (optional for login/token.php)",
+      "label": "サイト 3 · ユーザー名",
       "required": false
     },
     {
       "key": "site_3_moodle_password",
-      "label": "Site 3 Moodle Password (optional for login/token.php)",
+      "label": "サイト 3 · パスワード",
       "required": false
     },
     {
       "key": "site_4_moodle_token",
-      "label": "Site 4 Moodle Web Service Token",
+      "label": "サイト 4 · トークン",
       "required": false
     },
     {
       "key": "site_4_moodle_username",
-      "label": "Site 4 Moodle Username (optional for login/token.php)",
+      "label": "サイト 4 · ユーザー名",
       "required": false
     },
     {
       "key": "site_4_moodle_password",
-      "label": "Site 4 Moodle Password (optional for login/token.php)",
+      "label": "サイト 4 · パスワード",
       "required": false
     }
   ],
   "config_schema": {
     "type": "object",
     "properties": {
-      "default_site": {
-        "type": "string",
-        "title": "Default site alias or slot (e.g. primary, site_2, or custom alias)"
-      },
-      "site_label": {
-        "type": "string",
-        "title": "Primary site alias (optional, e.g. uni-2026)"
-      },
       "base_url": {
         "type": "string",
         "format": "uri",
-        "title": "Primary Moodle URL (Site 1)"
+        "title": "サイト 1 · Moodle URL",
+        "description": "例 https://moodle.example.edu"
+      },
+      "site_label": {
+        "type": "string",
+        "title": "サイト 1 · 呼び名（任意）",
+        "description": "例 大学、研究室など。サイトごとに別の名前を指定します。"
       },
       "service": {
         "type": "string",
-        "title": "Primary Web Service shortname (optional, default: moodle_mobile_app)"
+        "title": "サイト 1 · サービス短縮名（任意）",
+        "description": "通常は空欄で使えます。"
+      },
+      "default_site": {
+        "type": "string",
+        "title": "既定のサイト（任意）",
+        "description": "呼び名を入力します。空欄なら先頭の設定済みサイトを使います。"
       },
       "site_2": {
         "type": "object",
-        "title": "Moodle Site 2",
+        "title": "サイト 2（任意）",
         "properties": {
           "alias": {
             "type": "string",
-            "title": "Alias (optional, e.g. lab)"
+            "title": "呼び名（任意）",
+            "description": "例 大学、研究室など。サイトごとに別の名前を指定します。"
           },
           "base_url": {
             "type": "string",
             "format": "uri",
-            "title": "Moodle URL"
+            "title": "Moodle URL",
+            "description": "例 https://moodle.example.edu"
           },
           "service": {
             "type": "string",
-            "title": "Web Service shortname (optional, default: moodle_mobile_app)"
+            "title": "サービス短縮名（任意）",
+            "description": "通常は空欄で使えます。"
           }
         },
         "required": ["base_url"]
       },
       "site_3": {
         "type": "object",
-        "title": "Moodle Site 3",
+        "title": "サイト 3（任意）",
         "properties": {
           "alias": {
             "type": "string",
-            "title": "Alias (optional)"
+            "title": "呼び名（任意）",
+            "description": "例 大学、研究室など。サイトごとに別の名前を指定します。"
           },
           "base_url": {
             "type": "string",
             "format": "uri",
-            "title": "Moodle URL"
+            "title": "Moodle URL",
+            "description": "例 https://moodle.example.edu"
           },
           "service": {
             "type": "string",
-            "title": "Web Service shortname (optional, default: moodle_mobile_app)"
+            "title": "サービス短縮名（任意）",
+            "description": "通常は空欄で使えます。"
           }
         },
         "required": ["base_url"]
       },
       "site_4": {
         "type": "object",
-        "title": "Moodle Site 4",
+        "title": "サイト 4（任意）",
         "properties": {
           "alias": {
             "type": "string",
-            "title": "Alias (optional)"
+            "title": "呼び名（任意）",
+            "description": "例 大学、研究室など。サイトごとに別の名前を指定します。"
           },
           "base_url": {
             "type": "string",
             "format": "uri",
-            "title": "Moodle URL"
+            "title": "Moodle URL",
+            "description": "例 https://moodle.example.edu"
           },
           "service": {
             "type": "string",
-            "title": "Web Service shortname (optional, default: moodle_mobile_app)"
+            "title": "サービス短縮名（任意）",
+            "description": "通常は空欄で使えます。"
           }
         },
         "required": ["base_url"]
@@ -175,145 +188,145 @@
   "tools": [
     {
       "name": "list_sites",
-      "title": "List configured Moodle sites",
+      "title": "登録済みサイトの一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
       "default_policy": "allow"
     },
     {
       "name": "get_site_info",
-      "title": "Get site info",
+      "title": "サイト情報の確認",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_courses",
-      "title": "List enrolled courses",
+      "title": "履修中のコース一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_timeline_courses",
-      "title": "List timeline courses",
+      "title": "タイムラインのコース一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_course_contents",
-      "title": "Get course contents",
+      "title": "コース内容の確認",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_course_materials",
-      "title": "List course materials",
+      "title": "教材一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_assignments",
-      "title": "List assignments",
+      "title": "課題一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_assignment_status",
-      "title": "Get assignment submission status",
+      "title": "課題の提出状況",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_grades",
-      "title": "Get course grades",
+      "title": "コースの成績",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_quizzes",
-      "title": "List quizzes",
+      "title": "小テスト一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_quiz_access_info",
-      "title": "Get quiz access info",
+      "title": "小テストの受験条件",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_quiz_attempts",
-      "title": "List quiz attempts",
+      "title": "小テストの受験履歴",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_quiz_attempt_review",
-      "title": "Get quiz attempt review",
+      "title": "小テストの解答と結果",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_feedbacks",
-      "title": "List feedbacks",
+      "title": "フィードバック一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "list_choices",
-      "title": "List choices",
+      "title": "投票一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "get_choice_options",
-      "title": "Get choice options",
+      "title": "投票の選択肢",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
     {
       "name": "save_assignment_draft",
-      "title": "Save assignment draft",
+      "title": "課題の下書きを保存",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "submit_assignment",
-      "title": "Submit assignment for grading",
+      "title": "課題を採点用に提出",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "upload_assignment_file",
-      "title": "Upload assignment draft file",
+      "title": "課題の下書きにファイルを追加",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "start_quiz_attempt",
-      "title": "Start quiz attempt",
+      "title": "小テストを開始",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "save_quiz_answers",
-      "title": "Save quiz answers",
+      "title": "小テストの解答を保存",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "finish_quiz_attempt",
-      "title": "Finish quiz attempt",
+      "title": "小テストを終了して提出",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "submit_choice",
-      "title": "Submit choice response",
+      "title": "投票を送信",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
       "name": "submit_feedback_page",
-      "title": "Submit feedback page",
+      "title": "フィードバックの回答を送信",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     }
