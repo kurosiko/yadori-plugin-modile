@@ -77,7 +77,48 @@ cargo test --locked
 cargo build --locked --release --target wasm32-wasip2
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）は無料枠消費を避けるため `workflow_dispatch` のみにしています。
+GitHub Actions（`.github/workflows/ci.yml`）は `push`（`main`）・`pull_request`・`workflow_dispatch` で実行され、`rust-toolchain.toml`（`1.100.1`）と [Rust Forge](https://github.com/0xtlt/forge)（`rforge` `v0.2.3`）およびストアキャッシュ（`~/.forge/store`・Cargo 依存）を利用します。
+
+## GitHub Release とセルフホストランナー
+
+### リリース成果物の添付（`.github/workflows/release.yml`）
+
+`v*` タグの push（または `workflow_dispatch`）で、署名済み `modile-<tag>.yadori`・生の `modile-<tag>.wasm`・`SHA256SUMS.txt` をビルドして GitHub Release に添付します。
+
+| 種別 | 名前 | 用途 |
+|---|---|---|
+| Secret | `MODILE_SIGNING_KEY` | `yadori keygen` で作成した Ed25519 秘密鍵（タグリリース時は必須） |
+| Variable | `MODILE_RELEASE_HOSTS` | 任意の既定許可ホスト（カンマ区切り）。未設定時は `manifest.json` の `permissions.network` を使用 |
+| Variable | `MODILE_RUNNER` | `yadori-modile` を設定するとセルフホストランナーで実行（未設定・外部フォーク PR は `ubuntu-latest`） |
+
+配布された `.wasm` から任意の Moodle ホスト向けに再パッケージする場合は、Rust を入れずに次のコマンドを実行できます。
+
+```bash
+./scripts/pack.sh \
+  --wasm ./modile-v0.2.0.wasm \
+  --host moodle.your-university.example \
+  --key /path/to/your-signing.key \
+  --out ./modile.yadori
+```
+
+`workflow_dispatch` で `tag` を空にするとリリースを作成せず、ドライランとして成果物のみアップロードします（`MODILE_SIGNING_KEY` 未設定かつ `allow_unsigned=true` なら未署名パックで検証）。
+
+### セルフホストランナー（`.dev/ci/`・git 管理外）
+
+ローカルマシン上で `bwrap` 隔離・使い捨て JIT ランナーと永続キャッシュ（`forge-store` / `forge-native-cache` / `cargo-registry` / `cargo-git` / `yadori-cli` / `target-w1`）を利用できます。
+
+```bash
+# 初回セットアップ（runner.tar.gz・Rust Forge v0.2.3・yadori CLI の事前ビルド）
+.dev/ci/setup
+
+# サンドボックス動作確認
+.dev/ci/isolate test
+
+# 1 ジョブ分の使い捨て JIT ランナーを起動
+.dev/ci/start
+```
+
+公開リポジトリでは、外部フォークからの `pull_request` を常に `ubuntu-latest` に固定し、信頼できる実行のみセルフホストランナーにルーティングします。
 
 ## セキュリティ
 
