@@ -1,0 +1,390 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to attach release assets to (empty = dry-run artifact build only)'
+        required: false
+        default: ''
+        type: string
+      hosts:
+        description: 'Comma-separated HTTPS hosts overriding vars.MODILE_RELEASE_HOSTS / manifest.json'
+        required: false
+        default: ''
+        type: string
+      allow_unsigned:
+        description: 'Allow unsigned dry-run build when tag is empty and MODILE_SIGNING_KEY is unset'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  FORGE_VERSION: v0.2.3
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  release:
+    name: build-and-release
+    runs-on: ${{ vars.MODILE_RUNNER == 'yadori-modile' && 'yadori-modile' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve release parameters
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_HOSTS: ${{ inputs.hosts }}
+          INPUT_ALLOW_UNSIGNED: ${{ inputs.allow_unsigned }}
+          VAR_RELEASE_HOSTS: ${{ vars.MODILE_RELEASE_HOSTS }}
+          HAS_SIGNING_KEY: ${{ secrets.MODILE_SIGNING_KEY != '' }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == refs/tags/v* ]]; then
+            is_publish="true"
+            release_tag="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            is_publish="true"
+            release_tag="${INPUT_TAG}"
+          else
+            is_publish="false"
+            release_tag=""
+          fi
+
+          if [[ -n "${release_tag}" ]]; then
+            artifact_label="${release_tag}"
+          else
+            artifact_label="dev-${GITHUB_SHA::7}"
+          fi
+
+          if [[ -n "${INPUT_HOSTS}" ]]; then
+            effective_hosts="${INPUT_HOSTS}"
+          elif [[ -n "${VAR_RELEASE_HOSTS}" ]]; then
+            effective_hosts="${VAR_RELEASE_HOSTS}"
+          else
+            effective_hosts=""
+          fi
+
+          if [[ "${is_publish}" == "true" && "${HAS_SIGNING_KEY}" != "true" ]]; then
+            echo "::error::secrets.MODILE_SIGNING_KEY is required for publishing a signed GitHub Release. Configure it with: gh secret set MODILE_SIGNING_KEY < path/to/modile.key" >&2
+            exit 1
+          fi
+          if [[ "${is_publish}" == "false" && "${HAS_SIGNING_KEY}" != "true" && "${INPUT_ALLOW_UNSIGNED}" != "true" ]]; then
+            echo "::error::secrets.MODILE_SIGNING_KEY is unset and allow_unsigned is false." >&2
+            exit 1
+          fi
+
+          {
+            echo "is_publish=${is_publish}"
+            echo "release_tag=${release_tag}"
+            echo "artifact_label=${artifact_label}"
+            echo "effective_hosts=${effective_hosts}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+
+      - name: Validate versions and resolve yadori-cli ref
+        id: versions
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+
+          cargo = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          manifest = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+
+          cargo_ver = cargo["package"]["version"]
+          manifest_ver = manifest["version"]
+          if cargo_ver != manifest_ver:
+              raise SystemExit(f"Version mismatch: Cargo.toml={cargo_ver} manifest.json={manifest_ver}")
+
+          release_tag = os.environ.get("RELEASE_TAG", "")
+          if release_tag:
+              expected = f"v{cargo_ver}"
+              if release_tag != expected and not release_tag.startswith(f"{expected}-"):
+                  raise SystemExit(f"Tag {release_tag} does not match package version {cargo_ver} (expected {expected} or {expected}-*)")
+
+          sdk_dep = cargo["dependencies"]["yadori-plugin-sdk"]
+          if "tag" in sdk_dep:
+              yadori_ref_kind, yadori_ref = "tag", sdk_dep["tag"]
+          elif "rev" in sdk_dep:
+              yadori_ref_kind, yadori_ref = "rev", sdk_dep["rev"]
+          elif "branch" in sdk_dep:
+              yadori_ref_kind, yadori_ref = "branch", sdk_dep["branch"]
+          else:
+              raise SystemExit("yadori-plugin-sdk dependency must specify tag, rev, or branch")
+
+          if not re.fullmatch(r"[A-Za-z0-9._-]+", yadori_ref):
+              raise SystemExit(f"Unsafe yadori_ref characters: {yadori_ref!r}")
+
+          out_path = os.environ["GITHUB_OUTPUT"]
+          with open(out_path, "a", encoding="utf-8") as f:
+              f.write(f"version={cargo_ver}\n")
+              f.write(f"yadori_ref_kind={yadori_ref_kind}\n")
+              f.write(f"yadori_ref={yadori_ref}\n")
+          print(f"version={cargo_ver} yadori_ref={yadori_ref} ({yadori_ref_kind})")
+          PY
+
+      - if: runner.environment == 'github-hosted'
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Install Rust Forge
+        run: |
+          if ! command -v rforge >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | FORGE_VERSION="${FORGE_VERSION}" sh
+            echo "$HOME/.forge/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Show toolchain and Forge versions
+        run: |
+          rustup show
+          rforge --version
+
+      - name: Restore Forge store and native cache
+        id: forge-store
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.forge/store
+            ~/.forge/native-cache
+          key: forge-release-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ steps.versions.outputs.yadori_ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            forge-release-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ steps.versions.outputs.yadori_ref }}-
+            forge-release-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-
+            forge-store-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore Cargo dependencies
+        id: cargo-deps
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}-${{ steps.versions.outputs.yadori_ref }}
+          restore-keys: |
+            cargo-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}-
+            cargo-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore cached yadori CLI
+        id: yadori-cli-cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.local/yadori-cli/${{ steps.versions.outputs.yadori_ref }}
+          key: yadori-cli-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.versions.outputs.yadori_ref }}
+
+      - name: Verify and build WASM component
+        run: |
+          cargo fmt --all --check
+          rforge clippy --locked --all-targets -- -D warnings
+          rforge test --locked
+          rforge build --locked --release --target wasm32-wasip2
+          TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+          printf '\0asm\015\0\001\0' | cmp -n 8 - "${TARGET_DIR}/wasm32-wasip2/release/modile.wasm"
+
+      - name: Ensure yadori CLI binary
+        id: yadori-cli
+        env:
+          YADORI_REF_KIND: ${{ steps.versions.outputs.yadori_ref_kind }}
+          YADORI_REF: ${{ steps.versions.outputs.yadori_ref }}
+        run: |
+          CLI_DIR="${YADORI_CLI_CACHE_DIR:-$HOME/.local/yadori-cli}/${YADORI_REF}"
+          CLI_BIN="${CLI_DIR}/yadori"
+          if [[ ! -x "${CLI_BIN}" ]]; then
+            SRC_DIR="${RUNNER_TEMP}/yadori-src"
+            TGT_DIR="${RUNNER_TEMP}/yadori-cli-target"
+            rm -rf "${SRC_DIR}" "${TGT_DIR}"
+            if [[ "${YADORI_REF_KIND}" == "rev" ]]; then
+              mkdir -p "${SRC_DIR}"
+              git -C "${SRC_DIR}" init
+              git -C "${SRC_DIR}" remote add origin https://github.com/kurosiko/yadori.git
+              git -C "${SRC_DIR}" fetch --depth 1 origin "${YADORI_REF}"
+              git -C "${SRC_DIR}" checkout --detach FETCH_HEAD
+            else
+              git clone --depth 1 --branch "${YADORI_REF}" https://github.com/kurosiko/yadori.git "${SRC_DIR}"
+            fi
+            rforge build --manifest-path "${SRC_DIR}/Cargo.toml" --locked --release -p yadori-cli --target-dir "${TGT_DIR}"
+            mkdir -p "${CLI_DIR}"
+            cp "${TGT_DIR}/release/yadori" "${CLI_BIN}.tmp.$$"
+            chmod +x "${CLI_BIN}.tmp.$$"
+            mv -f "${CLI_BIN}.tmp.$$" "${CLI_BIN}"
+            rm -rf "${SRC_DIR}" "${TGT_DIR}"
+          fi
+          echo "bin=${CLI_BIN}" >> "${GITHUB_OUTPUT}"
+
+      - name: Decode signing key
+        id: signing
+        env:
+          MODILE_SIGNING_KEY: ${{ secrets.MODILE_SIGNING_KEY }}
+        run: |
+          if [[ -n "${MODILE_SIGNING_KEY}" ]]; then
+            key_path="${RUNNER_TEMP}/modile-release.key"
+            (umask 077 && printf '%s\n' "${MODILE_SIGNING_KEY}" > "${key_path}")
+            echo "key_path=${key_path}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Pack and inspect .yadori release assets
+        env:
+          ARTIFACT_LABEL: ${{ steps.meta.outputs.artifact_label }}
+          EFFECTIVE_HOSTS: ${{ steps.meta.outputs.effective_hosts }}
+          KEY_PATH: ${{ steps.signing.outputs.key_path }}
+          YADORI_CLI: ${{ steps.yadori-cli.outputs.bin }}
+        run: |
+          TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+          WASM_PATH="${TARGET_DIR}/wasm32-wasip2/release/modile.wasm"
+          OUT_DIR="dist/release"
+          PKG_NAME="modile-${ARTIFACT_LABEL}.yadori"
+          WASM_NAME="modile-${ARTIFACT_LABEL}.wasm"
+
+          rm -rf "${OUT_DIR}"
+          mkdir -p "${OUT_DIR}"
+
+          PACK_ARGS=(
+            --wasm "${WASM_PATH}"
+            --yadori-cli "${YADORI_CLI}"
+            --out "${OUT_DIR}/${PKG_NAME}"
+          )
+          if [[ -n "${EFFECTIVE_HOSTS}" ]]; then
+            PACK_ARGS+=(--hosts-csv "${EFFECTIVE_HOSTS}")
+          else
+            PACK_ARGS+=(--use-manifest-hosts)
+          fi
+          if [[ -n "${KEY_PATH}" ]]; then
+            PACK_ARGS+=(--key "${KEY_PATH}")
+            INSPECT_ARGS=(plugin inspect "${OUT_DIR}/${PKG_NAME}")
+          else
+            PACK_ARGS+=(--allow-unsigned)
+            INSPECT_ARGS=(plugin inspect --allow-unsigned "${OUT_DIR}/${PKG_NAME}")
+          fi
+
+          ./scripts/pack.sh "${PACK_ARGS[@]}"
+          cp "${WASM_PATH}" "${OUT_DIR}/${WASM_NAME}"
+          (cd "${OUT_DIR}" && sha256sum "${PKG_NAME}" "${WASM_NAME}" > SHA256SUMS.txt)
+          cat "${OUT_DIR}/SHA256SUMS.txt"
+
+          "${YADORI_CLI}" "${INSPECT_ARGS[@]}" > "${RUNNER_TEMP}/inspect.json"
+          python3 - "${RUNNER_TEMP}/inspect.json" "${RUNNER_TEMP}/release-notes.md" "${PKG_NAME}" "${WASM_NAME}" "${ARTIFACT_LABEL}" <<'PY'
+          import json, sys, textwrap
+          from pathlib import Path
+
+          inspect_path = Path(sys.argv[1])
+          notes_path = Path(sys.argv[2])
+          pkg_name = sys.argv[3]
+          wasm_name = sys.argv[4]
+          label = sys.argv[5]
+          data = json.loads(inspect_path.read_text(encoding="utf-8"))
+
+          fingerprint = data.get("publisher_fingerprint") or "unsigned (dry-run)"
+          rules = data.get("permissions", {}).get("network", [])
+          hosts = [r.get("host", "") for r in rules if r.get("host")]
+          hosts_md = ", ".join(f"`{h}`" for h in hosts) if hosts else "(none)"
+
+          notes = textwrap.dedent(f"""\
+          ## Modile Plugin {label}
+
+          ### Assets
+          - **`{pkg_name}`**: Packaged Yadori plugin (`id={data["id"]}`, `version={data["version"]}`, {len(data["tools"])} tools)
+          - **`{wasm_name}`**: Raw WASM Component (`wasm32-wasip2`) for repacking with your own Moodle host(s)
+          - **`SHA256SUMS.txt`**: SHA-256 checksums
+
+          ### Package Verification
+          - **Publisher Fingerprint (SHA-256)**: `{fingerprint}`
+          - **Declared Network Hosts**: {hosts_md}
+
+          ### Repacking for Custom Moodle Hosts
+          To allow your own Moodle domain(s) without installing Rust, download `{wasm_name}` and run:
+
+          ```bash
+          ./scripts/pack.sh \\
+            --wasm ./{wasm_name} \\
+            --host moodle.your-university.example \\
+            --key /path/to/your-signing.key \\
+            --out ./modile.yadori
+          ```
+          """)
+          notes_path.write_text(notes, encoding="utf-8")
+          PY
+
+      - name: Clean up temporary signing key
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/modile-release.key"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modile-${{ steps.meta.outputs.artifact_label }}
+          path: dist/release/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.is_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: |
+          prerelease_flag=""
+          case "${RELEASE_TAG}" in
+            *-*) prerelease_flag="--prerelease" ;;
+          esac
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" dist/release/* --clobber
+          else
+            gh release create "${RELEASE_TAG}" dist/release/* \
+              --verify-tag \
+              --title "Modile ${RELEASE_TAG}" \
+              --notes "$(cat "${RUNNER_TEMP}/release-notes.md")" \
+              --generate-notes \
+              ${prerelease_flag}
+          fi
+
+      - name: Trim Forge store
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: rforge store gc --max-size 2G
+
+      - name: Save Forge store and native cache
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.forge/store
+            ~/.forge/native-cache
+          key: ${{ steps.forge-store.outputs.cache-primary-key }}
+
+      - name: Save Cargo dependencies
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.cargo-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo-deps.outputs.cache-primary-key }}
+
+      - name: Save cached yadori CLI
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.yadori-cli-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/yadori-cli/${{ steps.versions.outputs.yadori_ref }}
+          key: ${{ steps.yadori-cli-cache.outputs.cache-primary-key }}
+
+      - name: Show Forge store status
+        if: always()
+        run: command -v rforge >/dev/null && rforge store status || true

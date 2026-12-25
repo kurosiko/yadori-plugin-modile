@@ -1,22 +1,125 @@
 name: CI
-on: [push, pull_request, workflow_dispatch]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
+env:
+  FORGE_VERSION: v0.2.3
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: check
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.MODILE_RUNNER == 'yadori-modile' && 'yadori-modile' || 'ubuntu-latest') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@v2
+
+      - if: runner.environment == 'github-hosted'
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Install Rust Forge
+        run: |
+          if ! command -v rforge >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | FORGE_VERSION="${FORGE_VERSION}" sh
+            echo "$HOME/.forge/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Show toolchain and Forge versions
+        run: |
+          rustup show
+          rforge --version
+
+      - name: Restore Forge store
+        id: forge-store
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v4
         with:
-          shared-key: modile
-      - run: rustup target add wasm32-wasip2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-      - run: cargo build --locked --release --target wasm32-wasip2
+          path: ~/.forge/store
+          key: forge-store-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            forge-store-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            forge-store-${{ env.FORGE_VERSION }}-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore Cargo dependencies
+        id: cargo-deps
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Check Cargo.toml and manifest.json versions match
+        run: |
+          python3 - <<'PY'
+          import json, tomllib
+          from pathlib import Path
+          cargo_ver = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+          manifest_ver = json.loads(Path("manifest.json").read_text(encoding="utf-8"))["version"]
+          if cargo_ver != manifest_ver:
+              raise SystemExit(f"Version mismatch: Cargo.toml={cargo_ver} manifest.json={manifest_ver}")
+          print(f"version_ok={cargo_ver}")
+          PY
+
+      - name: Check pack.sh syntax
+        run: bash -n scripts/pack.sh
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: rforge clippy --locked --all-targets -- -D warnings
+
+      - name: Unit tests
+        run: rforge test --locked
+
+      - name: Build WASM component
+        run: rforge build --locked --release --target wasm32-wasip2
+
       - name: Check WASM component header
-        run: printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/modile.wasm
+        run: |
+          TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+          printf '\0asm\015\0\001\0' | cmp -n 8 - "${TARGET_DIR}/wasm32-wasip2/release/modile.wasm"
+
+      - name: Trim Forge store
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: rforge store gc --max-size 2G
+
+      - name: Save Forge store
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.forge/store
+          key: ${{ steps.forge-store.outputs.cache-primary-key }}
+
+      - name: Save Cargo dependencies
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cargo-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo-deps.outputs.cache-primary-key }}
+
+      - name: Show Forge store status
+        if: always()
+        run: command -v rforge >/dev/null && rforge store status || true
