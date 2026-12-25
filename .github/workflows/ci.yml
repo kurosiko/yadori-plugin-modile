@@ -28,8 +28,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - if: runner.environment == 'github-hosted'
-        uses: dtolnay/rust-toolchain@master
+      - name: Show toolchain
+        run: rustup show
 
       - name: Install Rust Forge
         run: |
@@ -38,10 +38,8 @@ jobs:
             echo "$HOME/.forge/bin" >> "$GITHUB_PATH"
           fi
 
-      - name: Show toolchain and Forge versions
-        run: |
-          rustup show
-          rforge --version
+      - name: Show Forge version
+        run: rforge --version
 
       - name: Restore Forge store
         id: forge-store
