@@ -68,8 +68,21 @@ impl fmt::Display for MoodleError {
     }
 }
 
+pub type HttpGetResponse = (u16, Vec<(String, String)>, Vec<u8>);
+
 pub trait MoodleHttp {
     fn post_form(&self, url: &str, form: &[(String, String)]) -> Result<(u16, Vec<u8>), String>;
+
+    fn get_bytes(&self, url: &str) -> Result<HttpGetResponse, String> {
+        let _ = url;
+        Err("GET requests not supported by transport".into())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DownloadedFile {
+    pub content_type: Option<String>,
+    pub bytes: Vec<u8>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -211,21 +224,12 @@ impl ModileConfig {
 
     pub fn host(&self) -> Result<String, MoodleError> {
         let normalized = self.normalized_base_url()?;
-        let rest = normalized
-            .strip_prefix("https://")
-            .ok_or(MoodleError::InvalidConfig(
-                "base_url must use https:// scheme",
-            ))?;
-        let authority = rest.split('/').next().unwrap_or("");
-        let host = if let Some(ipv6) = authority.strip_prefix('[') {
-            ipv6.split(']').next().unwrap_or(authority)
-        } else {
-            authority.split(':').next().unwrap_or(authority)
-        };
-        if host.is_empty() {
-            return Err(MoodleError::InvalidConfig("base_url host is empty"));
-        }
-        Ok(host.to_ascii_lowercase())
+        Ok(host_and_port(&normalized)?.0)
+    }
+
+    pub fn host_and_port(&self) -> Result<(String, u16), MoodleError> {
+        let normalized = self.normalized_base_url()?;
+        host_and_port(&normalized)
     }
 
     pub fn service_shortname(&self) -> &str {
@@ -405,6 +409,159 @@ impl ModileMultiConfig {
     pub fn default_site_identifier(&self) -> Result<String, MoodleError> {
         Ok(self.resolve_site(None)?.identifier().to_string())
     }
+}
+
+pub fn host_and_port(url: &str) -> Result<(String, u16), MoodleError> {
+    let trimmed = url.trim();
+    let rest = trimmed
+        .strip_prefix("https://")
+        .ok_or(MoodleError::InvalidConfig("URL must use https:// scheme"))?;
+    if trimmed.chars().any(char::is_whitespace) || rest.contains('#') || rest.contains('@') {
+        return Err(MoodleError::InvalidConfig(
+            "URL must not contain credentials, fragment, or whitespace",
+        ));
+    }
+    let authority = rest.split(['/', '?']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err(MoodleError::InvalidConfig("URL host is empty"));
+    }
+    if let Some(ipv6_rest) = authority.strip_prefix('[') {
+        let (host, after) = ipv6_rest
+            .split_once(']')
+            .ok_or(MoodleError::InvalidConfig("invalid IPv6 host in URL"))?;
+        if host.is_empty() {
+            return Err(MoodleError::InvalidConfig("URL host is empty"));
+        }
+        let port = if after.is_empty() {
+            443
+        } else if let Some(port_str) = after.strip_prefix(':') {
+            let parsed = port_str
+                .parse::<u16>()
+                .map_err(|_| MoodleError::InvalidConfig("invalid port in URL"))?;
+            if parsed == 0 {
+                return Err(MoodleError::InvalidConfig("invalid port in URL"));
+            }
+            parsed
+        } else {
+            return Err(MoodleError::InvalidConfig("invalid authority in URL"));
+        };
+        Ok((host.to_ascii_lowercase(), port))
+    } else if let Some((host, port_str)) = authority.rsplit_once(':') {
+        if host.is_empty() {
+            return Err(MoodleError::InvalidConfig("URL host is empty"));
+        }
+        let parsed = port_str
+            .parse::<u16>()
+            .map_err(|_| MoodleError::InvalidConfig("invalid port in URL"))?;
+        if parsed == 0 {
+            return Err(MoodleError::InvalidConfig("invalid port in URL"));
+        }
+        Ok((host.to_ascii_lowercase(), parsed))
+    } else {
+        Ok((authority.to_ascii_lowercase(), 443))
+    }
+}
+
+pub fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    percent_encode_into(input, &mut out);
+    out
+}
+
+pub fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = if chunk.len() > 1 {
+            u32::from(chunk[1])
+        } else {
+            0
+        };
+        let b2 = if chunk.len() > 2 {
+            u32::from(chunk[2])
+        } else {
+            0
+        };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+pub fn strip_token_query(url: &str) -> String {
+    let Some((base, query)) = url.split_once('?') else {
+        return url.to_string();
+    };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|pair| {
+            let key = pair.split('=').next().unwrap_or("");
+            !pair.is_empty() && !key.eq_ignore_ascii_case("token")
+        })
+        .collect();
+    if kept.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}?{}", kept.join("&"))
+    }
+}
+
+/// Downloads a Moodle plugin file only when its URL matches the configured site's
+/// exact HTTPS `(host, port)`. Never attaches the token to a cross-origin URL.
+pub fn download_plugin_file(
+    config: &ModileConfig,
+    token: &str,
+    fileurl: &str,
+    http: &dyn MoodleHttp,
+) -> Result<DownloadedFile, MoodleError> {
+    let expected = config.host_and_port()?;
+    let actual = host_and_port(fileurl)?;
+    if actual != expected {
+        return Err(MoodleError::InvalidConfig(
+            "file URL host does not match configured Moodle site",
+        ));
+    }
+    let clean_url = strip_token_query(fileurl.trim());
+    let sep = if clean_url.contains('?') { '&' } else { '?' };
+    let authed_url = format!("{clean_url}{sep}token={}", percent_encode(token));
+
+    let (status, headers, bytes) = http.get_bytes(&authed_url).map_err(|e| {
+        MoodleError::Transport(yadori_plugin_sdk::auth::redact_secrets(&e, &[token]))
+    })?;
+    if !(200..300).contains(&status) {
+        return Err(MoodleError::Http(status));
+    }
+    if bytes.len() > MAX_RESPONSE_BYTES {
+        return Err(MoodleError::Decode);
+    }
+    if let Ok(err) = serde_json::from_slice::<MoodleExceptionBody>(&bytes)
+        && (err.exception.is_some() || err.error.is_some())
+    {
+        return Err(MoodleError::Moodle {
+            code: err.errorcode.unwrap_or_else(|| "unknownerror".to_string()),
+            exception: err.exception,
+        });
+    }
+    let content_type = headers
+        .into_iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .map(|(_, v)| v);
+    Ok(DownloadedFile {
+        content_type,
+        bytes,
+    })
 }
 
 pub fn encode_form(fields: &[(String, String)]) -> String {

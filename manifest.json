@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "modile",
   "name": "Modile",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Moodle の授業・教材・課題・成績を確認し、課題や小テストを提出できます。最大4サイトに対応。",
   "author": {
     "name": "kurosiko",
@@ -199,6 +199,12 @@
       "default_policy": "allow"
     },
     {
+      "name": "get_capabilities",
+      "title": "サイトの対応機能を確認",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
       "name": "list_courses",
       "title": "履修中のコース一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
@@ -207,6 +213,12 @@
     {
       "name": "get_timeline_courses",
       "title": "タイムラインのコース一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_courses_by_field",
+      "title": "条件でコースを検索",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
@@ -223,6 +235,60 @@
       "default_policy": "allow"
     },
     {
+      "name": "get_course_material_content",
+      "title": "教材ファイルの本文・画像を取得",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "search_course_contents",
+      "title": "コース内容・教材を横断検索",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_enrolled_users",
+      "title": "コースの履修者一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_users_by_field",
+      "title": "条件でユーザーを検索",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_activities",
+      "title": "コース内の活動一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_upcoming_deadlines",
+      "title": "提出期限・締切一覧（複数サイト横断可）",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_calendar_events",
+      "title": "カレンダーの予定・締切一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_course_completion",
+      "title": "コースの活動完了状況",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_legacy_surveys",
+      "title": "旧形式アンケート一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
       "name": "list_assignments",
       "title": "課題一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
@@ -235,8 +301,26 @@
       "default_policy": "allow"
     },
     {
+      "name": "list_submission_files",
+      "title": "提出済みファイル一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
       "name": "get_grades",
       "title": "コースの成績",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_grade_items",
+      "title": "コースの成績項目（学生向け）",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_grades_overview",
+      "title": "全コースの成績一覧（学生向け）",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
@@ -253,8 +337,26 @@
       "default_policy": "allow"
     },
     {
+      "name": "inspect_quiz",
+      "title": "小テストの詳細・履歴をまとめて確認",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
       "name": "list_quiz_attempts",
       "title": "小テストの受験履歴",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_quiz_attempt_data",
+      "title": "受験中の小テスト問題・入力欄を取得",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_quiz_attempt_summary",
+      "title": "受験中の小テスト回答状況を確認",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
@@ -271,6 +373,18 @@
       "default_policy": "allow"
     },
     {
+      "name": "get_feedback_access_info",
+      "title": "フィードバックの回答条件",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_feedback_page",
+      "title": "フィードバックの質問ページを取得",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
       "name": "list_choices",
       "title": "投票一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
@@ -279,6 +393,36 @@
     {
       "name": "get_choice_options",
       "title": "投票の選択肢",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_forums",
+      "title": "フォーラム一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_forum_discussions",
+      "title": "フォーラムのトピック一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "get_forum_discussion_posts",
+      "title": "フォーラムの投稿本文を取得",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_notifications",
+      "title": "通知一覧",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    },
+    {
+      "name": "list_messages",
+      "title": "メッセージ会話一覧",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "default_policy": "allow"
     },
@@ -301,6 +445,18 @@
       "default_policy": "ask"
     },
     {
+      "name": "save_assignment_grade",
+      "title": "課題の成績・講評を保存",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "view_quiz",
+      "title": "小テストを閲覧済みにする",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
       "name": "start_quiz_attempt",
       "title": "小テストを開始",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
@@ -319,14 +475,26 @@
       "default_policy": "ask"
     },
     {
+      "name": "start_feedback",
+      "title": "フィードバックを開始・再開",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
+      "name": "submit_feedback_page",
+      "title": "フィードバックの回答を送信",
+      "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
+      "default_policy": "ask"
+    },
+    {
       "name": "submit_choice",
       "title": "投票を送信",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     },
     {
-      "name": "submit_feedback_page",
-      "title": "フィードバックの回答を送信",
+      "name": "send_message",
+      "title": "メッセージを送信",
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "default_policy": "ask"
     }

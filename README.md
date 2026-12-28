@@ -2,17 +2,21 @@
 
 [Yadori](https://github.com/kurosiko/yadori) 向けの **複数 Moodle サイト対応** WASM Component（`wasm32-wasip2`）プラグインです（[ADR-0010](https://github.com/kurosiko/yadori/blob/develop/docs/adr/0010-external-plugin-repositories.md)）。
 
-## 特徴（`v0.2.0`）
+## 特徴（`v0.3.0`）
 
 - **最大 4 つの Moodle サイトを 1 プラグインで統合**（`primary`、`site_2`、`site_3`、`site_4`）
   - サイトごとに独立した `base_url`、`alias`、`service`（未指定時は `moodle_mobile_app`）、および書き込み専用 `secrets` スロットを保持
   - 既存の単一サイト設定（`base_url` のみ）とも後方互換
-- **24 ツール**（読み取り 16 / 書き込み 8）
-  - **サイト一覧（読み取り・ローカル完結）**: `list_sites`（秘密情報・URL パス非公開）
-  - **読み取り 15（`default_policy: allow`）**:
-    `get_site_info`, `list_courses`, `get_timeline_courses`, `get_course_contents`, `list_course_materials`, `list_assignments`, `get_assignment_status`, `get_grades`, `list_quizzes`, `get_quiz_access_info`, `list_quiz_attempts`, `get_quiz_attempt_review`, `list_feedbacks`, `list_choices`, `get_choice_options`
-  - **書き込み・提出 8（`default_policy: ask`）**:
-    `save_assignment_draft`, `submit_assignment`, `upload_assignment_file`, `start_quiz_attempt`, `save_quiz_answers`, `finish_quiz_attempt`, `submit_choice`, `submit_feedback_page`
+- **52 ツール**（読み取り 40 / 書き込み 12）
+  - **サイト・対応機能（読み取り）**: `list_sites`（ローカル完結・秘密情報/URL パス非公開）, `get_site_info`, `get_capabilities`
+  - **コース・教材・検索（読み取り）**: `list_courses`（`user_id` 省略可）, `get_timeline_courses`, `get_courses_by_field`, `get_course_contents`, `list_course_materials`（`file_types` / `name_contains` 絞り込み対応）, `get_course_material_content`（同一ホスト限定でテキスト / 画像 / 小型バイナリを取得）, `search_course_contents`, `get_enrolled_users`, `get_users_by_field`, `get_course_completion`, `list_legacy_surveys`
+  - **活動・締切・カレンダー（読み取り）**: `list_activities`, `list_upcoming_deadlines`（`all_sites: true` で全設定サイトを横断集計）, `list_calendar_events`
+  - **課題・成績（読み取り）**: `list_assignments`, `get_assignment_status`, `list_submission_files`（トークン付き URL を除去）, `get_grades`, `get_grade_items`（学生向け）, `get_grades_overview`（学生向け）
+  - **小テスト（読み取り）**: `list_quizzes`, `get_quiz_access_info`, `inspect_quiz`, `list_quiz_attempts`（`user_id` 省略可）, `get_quiz_attempt_data`（HTML から問題文・入力欄・`sequencecheck`・`revision` を抽出）, `get_quiz_attempt_summary`, `get_quiz_attempt_review`
+  - **フィードバック・投票（読み取り）**: `list_feedbacks`, `get_feedback_access_info`, `get_feedback_page`（`suggested_response_names` / `revision` 付き）, `list_choices`, `get_choice_options`
+  - **フォーラム・通知・メッセージ（読み取り）**: `list_forums`, `list_forum_discussions`, `get_forum_discussion_posts`, `list_notifications`, `list_messages`
+  - **書き込み・提出 12（`default_policy: ask`）**:
+    `save_assignment_draft`, `submit_assignment`, `upload_assignment_file`, `save_assignment_grade`, `view_quiz`, `start_quiz_attempt`, `save_quiz_answers`, `finish_quiz_attempt`, `start_feedback`, `submit_feedback_page`, `submit_choice`, `send_message`
   - すべての Moodle ツールは任意の `site` 引数（エイリアスまたは `primary` / `site_1` / `site_2` / `site_3` / `site_4`）を受け付けます。省略時は `default_site`（未指定なら先頭の設定済みサイト）を使います。
 - **トークン期限切れ時の自動再取得**（`yadori-plugin-sdk::auth`）
   - 対象スロットの `*_moodle_token` が拒否され、同スロットの `username` / `password` が設定されている場合、メモリ上でのみ `login/token.php` を呼び 1 回だけリトライ
@@ -66,7 +70,9 @@
 
 - まず `modile__list_sites` で設定済みサイトの `slot`・`alias`・`host`・`auth_mode` を確認できます。
 - サイトを切り替えて呼ぶ例: `modile__get_site_info({ "site": "lab" })`
-- 特定サイトで `get_timeline_courses` が無効化されている場合は、`get_site_info` → `list_courses` → `list_assignments` / `list_quizzes` の順で取得できます。
+- 全サイトの締切を横断集計する例: `modile__list_upcoming_deadlines({ "all_sites": true })`
+- 小テスト受験手順の例: `inspect_quiz` → `start_quiz_attempt` → `get_quiz_attempt_data`（問題文・入力欄・`sequencecheck` を取得）→ `save_quiz_answers` → `get_quiz_attempt_summary` → `finish_quiz_attempt`
+- 特定サイトで `get_timeline_courses` や `get_grades` が無効化されている場合は、`list_courses` / `get_grade_items` / `get_grades_overview` を使えます。
 
 ## テスト
 
@@ -95,7 +101,7 @@ GitHub Actions（`.github/workflows/ci.yml`）は `push`（`main`）・`pull_req
 
 ```bash
 ./scripts/pack.sh \
-  --wasm ./modile-v0.2.0.wasm \
+  --wasm ./modile-v0.3.0.wasm \
   --host moodle.your-university.example \
   --key /path/to/your-signing.key \
   --out ./modile.yadori
