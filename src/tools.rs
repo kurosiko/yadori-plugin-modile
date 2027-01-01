@@ -24,7 +24,7 @@ struct NameValueArg {
     value: String,
 }
 
-fn read_annotations(open_world: bool) -> ToolAnnotations {
+pub(crate) fn read_annotations(open_world: bool) -> ToolAnnotations {
     ToolAnnotations {
         read_only: true,
         destructive: false,
@@ -33,7 +33,7 @@ fn read_annotations(open_world: bool) -> ToolAnnotations {
     }
 }
 
-fn write_annotations(destructive: bool) -> ToolAnnotations {
+pub(crate) fn write_annotations(destructive: bool) -> ToolAnnotations {
     ToolAnnotations {
         read_only: false,
         destructive,
@@ -87,6 +87,12 @@ fn nv_array_schema() -> Value {
 }
 
 pub fn list_tools() -> Vec<ToolDef> {
+    let mut tools = convenience_tools();
+    tools.extend(crate::api::APIS.iter().map(crate::api::Api::tool));
+    tools
+}
+
+fn convenience_tools() -> Vec<ToolDef> {
     let empty_obj = json!({ "type": "object", "properties": {} });
     vec![
         // --- 40 read tools (default_policy: allow) ---
@@ -107,7 +113,7 @@ pub fn list_tools() -> Vec<ToolDef> {
         tool_def(
             "get_capabilities",
             "Get site capabilities",
-            "Summarizes which Moodle Web Service features are enabled for the current token without exposing secrets.",
+            "Summarizes which Moodle Web Service features are enabled for the current token without exposing secrets. Set include_functions=true for a function-to-tool map (api_tools).",
             with_site_prop(json!({
                 "type": "object",
                 "properties": {
@@ -947,7 +953,7 @@ pub fn dispatch_multi_site_tool(
     dispatch_tool_with_recovery(name, arguments, &resolved.config, &creds, http)
 }
 
-fn parse_args<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<T, ToolError> {
+pub(crate) fn parse_args<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<T, ToolError> {
     let trimmed = if raw.trim().is_empty() { "{}" } else { raw };
     serde_json::from_str(trimmed)
         .map_err(|e| ToolError::InvalidInput(format!("invalid arguments: {e}")))
@@ -1628,7 +1634,10 @@ impl DispatchError {
 }
 
 fn is_read_only_tool(name: &str) -> bool {
-    list_tools()
+    if let Some(api) = crate::api::find(name) {
+        return api.read;
+    }
+    convenience_tools()
         .into_iter()
         .find(|t| t.name == name)
         .is_some_and(|t| t.annotations.read_only)
@@ -1730,6 +1739,14 @@ fn dispatch_tool_raw(
                 }
             });
             if args.include_functions {
+                let available: BTreeSet<_> = funcs.iter().map(String::as_str).collect();
+                out["api_tools"] = Value::Object(
+                    crate::api::APIS
+                        .iter()
+                        .filter(|api| available.contains(api.function))
+                        .map(|api| (api.function.into(), json!(api.name)))
+                        .collect(),
+                );
                 out["functions"] = json!(funcs);
             }
             out
@@ -3144,6 +3161,14 @@ fn dispatch_tool_raw(
             )?
         }
         other => {
+            if let Some(api) = crate::api::find(other) {
+                let result =
+                    call_function(config, token, api.function, api.form(arguments)?, http)?;
+                return Ok(text_result(yadori_plugin_sdk::auth::redact_secrets(
+                    &result.to_string(),
+                    &[token],
+                )));
+            }
             return Err(DispatchError::Tool(ToolError::InvalidInput(format!(
                 "unknown tool: {other}"
             ))));

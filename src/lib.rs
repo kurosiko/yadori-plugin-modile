@@ -1,3 +1,4 @@
+mod api;
 pub mod html;
 pub mod moodle;
 pub mod tools;
@@ -168,8 +169,8 @@ mod tests {
         let manifest: Value = serde_json::from_str(include_str!("../manifest.json")).unwrap();
         let manifest_tools = manifest["tools"].as_array().unwrap();
         let runtime_tools = list_tools();
-        assert_eq!(runtime_tools.len(), 52);
-        assert_eq!(manifest_tools.len(), 52);
+        assert_eq!(runtime_tools.len(), 812);
+        assert_eq!(manifest_tools.len(), 812);
 
         let manifest_names: BTreeSet<&str> = manifest_tools
             .iter()
@@ -186,8 +187,8 @@ mod tests {
             .iter()
             .filter(|t| !t.annotations.read_only)
             .count();
-        assert_eq!(read_count, 40);
-        assert_eq!(write_count, 12);
+        assert_eq!(read_count, 352);
+        assert_eq!(write_count, 460);
 
         // Validate tool naming invariants and site / all_sites schema props.
         for tool in &runtime_tools {
@@ -539,6 +540,119 @@ mod tests {
             "ephemeral-tok"
         );
         assert_eq!(http.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn every_api_has_a_unique_fixed_target_and_typed_arguments() {
+        fn example(schema: &Value) -> Value {
+            match schema["type"].as_str().unwrap() {
+                "object" => Value::Object(
+                    schema["properties"]
+                        .as_object()
+                        .unwrap()
+                        .iter()
+                        .map(|(name, spec)| (name.clone(), example(spec)))
+                        .collect(),
+                ),
+                "array" => json!([example(&schema["items"])]),
+                "boolean" => json!(true),
+                "integer" => json!(42),
+                "number" => json!(1.25),
+                "string" => json!("example"),
+                _ => panic!("unknown schema type"),
+            }
+        }
+        let manifest: Value = serde_json::from_str(include_str!("../manifest.json")).unwrap();
+        let mut targets = BTreeSet::new();
+        assert_eq!(crate::api::APIS.len(), 760);
+        for (api, entry) in crate::api::APIS
+            .iter()
+            .zip(manifest["tools"].as_array().unwrap().iter().skip(52))
+        {
+            assert!(targets.insert(api.function));
+            assert_eq!(entry["name"], api.name);
+            assert_eq!(entry["title"], api.function);
+            assert_eq!(entry["annotations"]["readOnlyHint"], api.read);
+            assert_eq!(entry["annotations"]["destructiveHint"], !api.read);
+            assert!(api.schema.len() <= 16_384);
+            let schema: Value = serde_json::from_str(api.schema).unwrap();
+            let args = example(&schema);
+            let http = MockHttp::new(move |_, form| {
+                let targets: Vec<_> = form
+                    .iter()
+                    .filter(|(k, _)| k == "wsfunction")
+                    .map(|(_, v)| v.as_str())
+                    .collect();
+                assert_eq!(targets, [api.function]);
+                assert!(!form.iter().any(|(k, _)| k == "site"));
+                Ok((200, b"null".to_vec()))
+            });
+            dispatch_tool(api.name, &args.to_string(), &cfg(), "MOCK_TOKEN", &http).unwrap();
+            assert_eq!(http.calls.borrow().len(), 1);
+        }
+    }
+
+    #[test]
+    fn dedicated_tools_validate_nested_input_and_reject_overrides() {
+        let http = MockHttp::new(|_, form| {
+            assert!(form.contains(&("messages[0][touserid]".into(), "8".into())));
+            assert!(form.contains(&("messages[0][text]".into(), "日本語 & +".into())));
+            Ok((200, br#"{"url":"?token=MOCK_TOKEN"}"#.to_vec()))
+        });
+        let tool = "core_message_send_instant_messages";
+        for invalid in [
+            json!({}),
+            json!({"messages":[{"touserid":8}]}),
+            json!({"messages":[{"touserid":"8","text":"ok"}]}),
+            json!({"messages":[],"wsfunction":"core_user_delete_users"}),
+            json!({"messages":[],"wstoken":"other"}),
+            json!({"messages":[{"touserid":8,"text":"ok","x][y":1}]}),
+        ] {
+            assert!(matches!(
+                dispatch_tool(tool, &invalid.to_string(), &cfg(), "MOCK_TOKEN", &http),
+                Err(yadori_plugin_sdk::ToolError::InvalidInput(_))
+            ));
+        }
+        assert!(dispatch_tool("call_moodle_function", "{}", &cfg(), "MOCK_TOKEN", &http).is_err());
+        assert!(http.calls.borrow().is_empty());
+        let result = dispatch_tool(
+            tool,
+            r#"{"messages":[{"touserid":8,"text":"日本語 & +"}]}"#,
+            &cfg(),
+            "MOCK_TOKEN",
+            &http,
+        )
+        .unwrap();
+        assert!(!extract_text(&result).contains("MOCK_TOKEN"));
+    }
+
+    #[test]
+    fn capabilities_map_only_advertised_functions_to_dedicated_tools() {
+        let http = MockHttp::new(|_, _| {
+            Ok((
+                200,
+                json!({"functions":[
+                    {"name":"core_course_get_enrolled_courses_by_timeline_classification"},
+                    {"name":"local_custom_unregistered"}
+                ]})
+                .to_string()
+                .into_bytes(),
+            ))
+        });
+        let result = dispatch_tool(
+            "get_capabilities",
+            r#"{"include_functions":true}"#,
+            &cfg(),
+            "TOKEN",
+            &http,
+        )
+        .unwrap();
+        let caps: Value = serde_json::from_str(extract_text(&result)).unwrap();
+        assert_eq!(
+            caps["api_tools"],
+            json!({"core_course_get_enrolled_courses_by_timeline_classification":"course_get_enrolled_by_timeline"})
+        );
+        assert_eq!(caps["functions"].as_array().unwrap().len(), 2);
     }
 
     #[test]

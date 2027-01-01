@@ -2,12 +2,14 @@
 
 [Yadori](https://github.com/kurosiko/yadori) 向けの **複数 Moodle サイト対応** WASM Component（`wasm32-wasip2`）プラグインです（[ADR-0010](https://github.com/kurosiko/yadori/blob/develop/docs/adr/0010-external-plugin-repositories.md)）。
 
-## 特徴（`v0.3.0`）
+## 特徴（`v0.4.0`）
 
 - **最大 4 つの Moodle サイトを 1 プラグインで統合**（`primary`、`site_2`、`site_3`、`site_4`）
   - サイトごとに独立した `base_url`、`alias`、`service`（未指定時は `moodle_mobile_app`）、および書き込み専用 `secrets` スロットを保持
   - 既存の単一サイト設定（`base_url` のみ）とも後方互換
-- **52 ツール**（読み取り 40 / 書き込み 12）
+- **全 812 ツール**（既定で許可 352 / 要確認 460）
+- **Moodle 5.3.2 標準の Web サービス関数 760 件に専用ツールを 1 つずつ用意**（既定で許可 312 / 要確認 448）
+- **従来の 52 ツール**（読み取り 40 / 書き込み 12）
   - **サイト・対応機能（読み取り）**: `list_sites`（ローカル完結・秘密情報/URL パス非公開）, `get_site_info`, `get_capabilities`
   - **コース・教材・検索（読み取り）**: `list_courses`（`user_id` 省略可）, `get_timeline_courses`, `get_courses_by_field`, `get_course_contents`, `list_course_materials`（`file_types` / `name_contains` 絞り込み対応）, `get_course_material_content`（同一ホスト限定でテキスト / 画像 / 小型バイナリを取得）, `search_course_contents`, `get_enrolled_users`, `get_users_by_field`, `get_course_completion`, `list_legacy_surveys`
   - **活動・締切・カレンダー（読み取り）**: `list_activities`, `list_upcoming_deadlines`（`all_sites: true` で全設定サイトを横断集計）, `list_calendar_events`
@@ -21,6 +23,34 @@
 - **トークン期限切れ時の自動再取得**（`yadori-plugin-sdk::auth`）
   - 対象スロットの `*_moodle_token` が拒否され、同スロットの `username` / `password` が設定されている場合、メモリ上でのみ `login/token.php` を呼び 1 回だけリトライ
   - 書き込み系ツールは `webservice_access_exception`（処理実行前の認証拒否）でのみリトライし、二重送信を防止
+
+## API ごとの専用ツール
+
+`get_capabilities` に `{"site":"primary","include_functions":true}` を渡すと、`functions` にサイトが返した関数名、`api_tools` にそのうち専用ツールがある関数とツール名の対応が入ります。39 文字を超える関数名はツール名を短縮しています。
+
+引数は各ツールに直接渡します。呼び出す関数は固定です。次の例では Yadori の公開名に付く `modile__` を省略しています。
+
+| 専用ツール | 引数の例 | 操作 |
+|---|---|---|
+| `core_course_get_courses` | `{"options":{"ids":[42]}}` | コース 42 を取得 |
+| `core_course_get_contents` | `{"site":"site_2","courseid":42}` | サイト 2 のコース内容を取得 |
+| `mod_forum_add_discussion` | `{"forumid":7,"subject":"連絡","message":"次回の日程について"}` | フォーラムへ新規投稿（要確認） |
+| `core_message_send_instant_messages` | `{"messages":[{"touserid":8,"text":"こんにちは"}]}` | メッセージを送信（要確認） |
+
+各ツールの入力スキーマに従って JSON で指定してください。未指定の任意項目には Moodle 側の既定値が適用されます。空配列と空オブジェクトはフォーム送信時に省略されます。専用ツールは API の応答を JSON で返します。教材の整形や複数サイトの集約には従来のツールを利用できます。
+
+実行可能な範囲は各サイトのバージョン、サービス設定、トークン、ユーザー権限に依存します。大学独自の追加関数は標準カタログに含まれません。更新・削除・提出などは既定で確認対象です。読み取り指定でも状態変更や機密情報の取得があり得るため、自動許可は取得・検索系の一部に限定しています。
+
+### 開発者向けの定義更新
+
+通常の Rust ビルドでは PHP や Moodle は不要です。定義を更新するときは、標準構成でインストール済みの Moodle 5.3.2 の検証環境で次を実行します。
+
+```bash
+php scripts/generate_api.php /path/to/moodle/config.php
+cargo test --locked
+```
+
+`external_functions` と `external_api::external_function_info` から、[専用ツールの定義](src/api_catalog.in) と [マニフェスト](manifest.json) の専用ツール部分を再生成します。バージョン変更時は短縮名、権限、件数とテストを確認してください。
 
 ## ビルド・署名・パッケージ化
 
@@ -101,7 +131,7 @@ GitHub Actions（`.github/workflows/ci.yml`）は `push`（`main`）・`pull_req
 
 ```bash
 ./scripts/pack.sh \
-  --wasm ./modile-v0.3.0.wasm \
+  --wasm ./modile-v0.4.0.wasm \
   --host moodle.your-university.example \
   --key /path/to/your-signing.key \
   --out ./modile.yadori
